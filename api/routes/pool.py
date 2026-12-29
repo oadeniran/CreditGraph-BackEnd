@@ -1,5 +1,6 @@
 """Pool routes, chain-aware."""
 
+import asyncio
 import logging
 from fastapi import APIRouter, HTTPException, Depends
 from web3 import Web3
@@ -35,7 +36,7 @@ async def withdraw(req: WithdrawRequest, chain: str = Depends(chain_param)):
 
 @router.get("/pool/stats")
 async def stats(chain: str = Depends(chain_param)):
-    s = chain_reader.pool_stats(chain)
+    s = await chain_reader.a_pool_stats(chain)
     if not s:
         raise HTTPException(status_code=503, detail=f"Pool stats unavailable on {chain}")
     s["chain"] = chain
@@ -45,15 +46,18 @@ async def stats(chain: str = Depends(chain_param)):
 @router.get("/pool/balance/{wallet_address}")
 async def balance(wallet_address: str, chain: str = Depends(chain_param)):
     wallet = Web3.to_checksum_address(wallet_address)
-    bal = chain_reader.cgusdc_balance(chain, wallet)
-    bal["chain"] = chain
-    bal["wallet_address"] = wallet
-    return bal
+    shares, usdc_balance = await asyncio.gather(
+        chain_reader.a_cgusdc_balance(chain, wallet),
+        chain_reader.a_usdc_balance(chain, wallet),
+    )
+    return {
+        **shares, "chain": chain, "wallet_address": wallet, "usdc_balance": usdc_balance,
+    }
 
 
 @router.get("/pool/rates")
 async def rates(chain: str = Depends(chain_param)):
-    curves = chain_reader.rate_curves(chain)
+    curves = await chain_reader.a_rate_curves(chain)
     curves["chain"] = chain
     return curves
 
@@ -62,5 +66,5 @@ async def rates(chain: str = Depends(chain_param)):
 async def apr_preview(tier: int, utilization_bps: int = 0, chain: str = Depends(chain_param)):
     if tier < 1 or tier > 5:
         raise HTTPException(status_code=400, detail="tier must be 1..5")
-    apr = chain_reader.borrow_apr(chain, tier, utilization_bps)
+    apr = await chain_reader.a_borrow_apr(chain, tier, utilization_bps)
     return {"chain": chain, "tier": tier, "utilization_bps": utilization_bps, "borrow_apr_bps": apr}

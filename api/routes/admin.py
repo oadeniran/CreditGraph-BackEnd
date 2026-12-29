@@ -8,6 +8,7 @@ from web3 import Web3
 from models.schemas import FaucetRequest
 from core.contracts import get_contract, admin_signer, send_tx
 from api.deps import chain_param
+from core.chains import get_chain
 
 log = logging.getLogger("creditgraph.routes.admin")
 router = APIRouter()
@@ -15,6 +16,13 @@ router = APIRouter()
 
 @router.post("/faucet")
 async def faucet(req: FaucetRequest, chain: str = Depends(chain_param)):
+    chain_meta = get_chain(chain)
+    if not chain_meta.get("is_testnet", True):
+        raise HTTPException(
+            status_code=403,
+            detail=f"Faucet is disabled on mainnet ({chain_meta['name']}). "
+                   f"Acquire USDC from an exchange or Circle directly."
+        )
     wallet = Web3.to_checksum_address(req.wallet_address)
     units = int(req.amount_usdc * 1e6)
     try:

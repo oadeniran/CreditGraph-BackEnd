@@ -29,7 +29,9 @@ AGENT_SEEDS = [
     _get("AGENT_SEED_2", "creditgraph-agent-2-v1"),
     _get("AGENT_SEED_3", "creditgraph-agent-3-v1"),
 ]
+
 AGENT_STAKE_USDC = float(_get("AGENT_STAKE_USDC", "10"))
+MAINNET_AGENT_STAKE_USDC = float(_get("MAINNET_AGENT_STAKE_USDC", "0.5"))
 
 # --- Indexer ---
 INDEXER_POLL_SECONDS = int(_get("INDEXER_POLL_SECONDS", "15"))
