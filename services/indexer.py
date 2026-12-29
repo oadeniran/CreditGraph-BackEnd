@@ -257,7 +257,7 @@ async def _process_range(chain_key: str, from_block: int, to_block: int) -> int:
             continue
         try:
             event_obj = getattr(contract.events, event_name)
-            logs = event_obj.get_logs(from_block=from_block, to_block=to_block)
+            logs = await asyncio.to_thread(event_obj.get_logs, from_block=from_block, to_block=to_block)
             for ev in logs:
                 try:
                     await handler(chain_key, ev)
@@ -280,7 +280,7 @@ async def _run_chain_indexer(chain_key: str):
         try:
             last = await _get_last_block(chain_key)
             w3 = get_w3(chain_key)
-            latest = w3.eth.block_number
+            latest = await asyncio.to_thread(lambda: w3.eth.block_number)
             if last == 0:
                 # Use configured start block if set, otherwise look back 1000 blocks
                 configured_start = chain.get("indexer_start_block", 0)

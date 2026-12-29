@@ -14,7 +14,7 @@ import logging
 from time import time
 from web3 import Web3
 
-from envs import AGENT_STAKE_USDC, TRY_SET_CHALLENGE_PERIOD_ZERO
+from envs import AGENT_STAKE_USDC, TRY_SET_CHALLENGE_PERIOD_ZERO, MAINNET_AGENT_STAKE_USDC
 from core.chains import list_chains, get_chain
 from core.contracts import (
     get_w3, get_contracts, get_contract, admin_signer, agent_signers,
@@ -27,6 +27,24 @@ USDC_DECIMALS = 6
 AGENT_ROLE_UNDERWRITER = 2
 AGENT_GAS_TOPUP_WEI = Web3.to_wei(0.15, "ether")   # 100x — covers approve + register on Monad with margin
 MIN_AGENT_GAS_WEI = Web3.to_wei(0.1, "ether")     # above this, skip top-up
+
+# Arc-sized top-ups: must cover stake + a few txs of gas, all in native USDC.
+# Non-mainnet keeps the existing larger buffer for ETH/MON/LAVA gas.
+MAINNET_AGENT_TOPUP_WEI = Web3.to_wei(0.7, "ether")   # ~0.7 USDC per agent
+MAINNET_MIN_AGENT_GAS_WEI = Web3.to_wei(0.6, "ether")
+
+def _stake_units_for(chain_key: str) -> int:
+    chain = get_chain(chain_key)
+    amount = MAINNET_AGENT_STAKE_USDC if not chain.get("is_testnet", True) else AGENT_STAKE_USDC
+    return int(amount * (10 ** USDC_DECIMALS))
+
+def _topup_wei_for(chain_key: str) -> int:
+    chain = get_chain(chain_key)
+    return MAINNET_AGENT_TOPUP_WEI if not chain.get("is_testnet", True) else AGENT_GAS_TOPUP_WEI
+
+def _min_gas_wei_for(chain_key: str) -> int:
+    chain = get_chain(chain_key)
+    return MAINNET_MIN_AGENT_GAS_WEI if not chain.get("is_testnet", True) else MIN_AGENT_GAS_WEI
 
 
 def _usdc_units(amount: float) -> int:
@@ -96,6 +114,12 @@ def _ensure_usdc(chain_key: str, target_address: str, units: int, target_signer=
 
 def _topup_agent_gas(chain_key: str, agent_address: str) -> None:
     """Admin sends a tiny amount of native currency to an agent that has none."""
+    topup_wei = _topup_wei_for(chain_key)
+    min_gas_wei = _min_gas_wei_for(chain_key)
+    bal = w3.eth.get_balance(agent_address)
+    if bal >= min_gas_wei:
+        log.info(f"[{chain_key}] Agent {agent_address[:8]}... has {bal / 1e18} native, skip top-up")
+        return
     w3 = get_w3(chain_key)
     chain_id = get_chain(chain_key)["chain_id"]
     agent_address = Web3.to_checksum_address(agent_address)
@@ -106,7 +130,7 @@ def _topup_agent_gas(chain_key: str, agent_address: str) -> None:
         return
 
     admin_bal = w3.eth.get_balance(admin_signer.address)
-    if admin_bal < AGENT_GAS_TOPUP_WEI * 2:
+    if admin_bal < topup_wei * 2:
         log.warning(
             f"[{chain_key}] Admin low on native ({admin_bal / 1e18:.6f}) — can't top up {agent_address}"
         )
@@ -122,7 +146,7 @@ def _topup_agent_gas(chain_key: str, agent_address: str) -> None:
             estimated = w3.eth.estimate_gas({
                 "from": admin_signer.address,
                 "to": agent_address,
-                "value": AGENT_GAS_TOPUP_WEI,
+                "value": topup_wei,
             })
             gas_limit = int(estimated * 1.5) + 10_000
         except Exception:
@@ -131,7 +155,7 @@ def _topup_agent_gas(chain_key: str, agent_address: str) -> None:
         tx = {
             "from": admin_signer.address,
             "to": agent_address,
-            "value": AGENT_GAS_TOPUP_WEI,
+            "value": topup_wei,
             "nonce": w3.eth.get_transaction_count(admin_signer.address, "pending"),
             "chainId": chain_id,
             "gas": gas_limit,
@@ -143,7 +167,7 @@ def _topup_agent_gas(chain_key: str, agent_address: str) -> None:
         tx_hash = w3.eth.send_raw_transaction(signed.raw_transaction)
         receipt = w3.eth.wait_for_transaction_receipt(tx_hash, timeout=60)
         if receipt.status == 1:
-            log.info(f"[{chain_key}] Topped up {agent_address[:8]}... ({AGENT_GAS_TOPUP_WEI / 1e18})")
+            log.info(f"[{chain_key}] Topped up {agent_address[:8]}... ({topup_wei / 1e18})")
             time.sleep(2)  # wait for balance to update before next step
         else:
             log.warning(f"[{chain_key}] Top-up tx reverted: {tx_hash.hex()}")
@@ -254,6 +278,11 @@ def run_bootstrap(chain_key: str) -> dict:
     try:
         w3 = get_w3(chain_key)
         chain = get_chain(chain_key)
+        is_mainnet = not chain.get("is_testnet", True)
+
+        if is_mainnet:
+            log.warning(f"=== [{chain_key}] MAINNET BOOTSTRAP — real funds will be spent ===")
+
         status["connected"] = w3.is_connected() and w3.eth.chain_id == chain["chain_id"]
         if not status["connected"]:
             status["errors"].append(f"RPC not connected or wrong chain id")
@@ -263,7 +292,7 @@ def run_bootstrap(chain_key: str) -> dict:
         if status["admin_native"] < 0.005:
             log.warning(f"[{chain_key}] Admin has only {status['admin_native']} {chain['native_symbol']}")
 
-        desired_stake_units = _usdc_units(AGENT_STAKE_USDC)
+        desired_stake_units = _stake_units_for(chain_key)
         stake_units = _read_or_set_agent_min_stake(chain_key, desired_stake_units)
 
         for i, agent in enumerate(agent_signers):
@@ -280,8 +309,11 @@ def run_bootstrap(chain_key: str) -> dict:
                 ).call()
             except Exception:
                 pass
-
-        _try_zero_challenge_period(chain_key)
+        if TRY_SET_CHALLENGE_PERIOD_ZERO and not is_mainnet:
+            _try_zero_challenge_period(chain_key)
+        elif is_mainnet:
+            log.info(f"[{chain_key}] skipping challengePeriod=0 (mainnet)")
+            _try_zero_challenge_period(chain_key)
         try:
             status["challenge_period"] = get_contract(chain_key, "ScoringOracle").functions.challengePeriod().call()
         except Exception:

@@ -122,6 +122,36 @@ CHAINS = {
             "Treasury": _env("ELYSIUM_TESTNET_TREASURY", ""),
         },
     },
+    "arc_mainnet": {
+        "name": _env("ARC_MAINNET_NAME", "Arc"),
+        "chain_id": int(_env("ARC_MAINNET_CHAIN_ID", "5042")),
+        "rpc_url": _env("ARC_MAINNET_RPC_URL", ""),
+        "explorer_url": _env("ARC_MAINNET_EXPLORER", ""),
+        "native_symbol": _env("ARC_MAINNET_NATIVE_SYMBOL", "USDC"),  # ← native IS USDC
+        "is_testnet": False,
+        "max_blocks_per_log_scan": int(_env("ARC_MAINNET_LOG_BATCH", "500")),
+        "indexer_start_block": int(_env("ARC_MAINNET_INDEXER_START", "0")),
+        "contracts": {
+            "USDC": _env("ARC_MAINNET_USDC", ""),
+            "AccessController": _env("ARC_MAINNET_ACCESS_CONTROLLER", ""),
+            "CreditIdentity": _env("ARC_MAINNET_CREDIT_IDENTITY", ""),
+            "ScoreRegistry": _env("ARC_MAINNET_SCORE_REGISTRY", ""),
+            "ScoringOracle": _env("ARC_MAINNET_SCORING_ORACLE", ""),
+            "ZKAttestationVerifier": _env("ARC_MAINNET_ZK_VERIFIER", ""),
+            "DataOracleAdapter": _env("ARC_MAINNET_DATA_ORACLE_ADAPTER", ""),
+            "AgentRegistry": _env("ARC_MAINNET_AGENT_REGISTRY", ""),
+            "X402PaymentRouter": _env("ARC_MAINNET_X402_PAYMENT_ROUTER", ""),
+            "RepaymentGraduation": _env("ARC_MAINNET_REPAYMENT_GRADUATION", ""),
+            "SocialAttestation": _env("ARC_MAINNET_SOCIAL_ATTESTATION", ""),
+            "InterestRateModel": _env("ARC_MAINNET_INTEREST_RATE_MODEL", ""),
+            "CreditLimitEngine": _env("ARC_MAINNET_CREDIT_LIMIT_ENGINE", ""),
+            "LendingPool": _env("ARC_MAINNET_LENDING_POOL", ""),
+            "LoanManager": _env("ARC_MAINNET_LOAN_MANAGER", ""),
+            "InsuranceFund": _env("ARC_MAINNET_INSURANCE_FUND", ""),
+            "CreditSlasher": _env("ARC_MAINNET_CREDIT_SLASHER", ""),
+            "Treasury": _env("ARC_MAINNET_TREASURY", ""),
+        },
+    },
 }
 
 

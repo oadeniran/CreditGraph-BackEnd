@@ -2,7 +2,7 @@ import os
 
 def removeQuotesFromValue(value):
 	value = value.replace("'", '"')
-	# value = value.replace('"', "")
+	value = value.replace('"', "")
 	return value
 
 def splitLineIntoParts(line):
@@ -22,6 +22,9 @@ with open('.env') as e:
 		if (len(l) > 1):
 			name = l[0]
 			value = l[1]
+			if (name.startswith("#")):
+				print("Skipping " + name + " = " + value)
+				continue
 			print("Setting " + name + " = " + value)
 			#print ("*** Setting " + name + " = " + value + " ***")
 			setConfigVar(name, value)
